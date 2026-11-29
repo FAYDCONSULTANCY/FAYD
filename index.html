@@ -304,8 +304,12 @@ function classifyAttachment(a, cardName) {
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
   const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [], rejected: null };
+  const outLabel = card.labels.find(l => /berminat|kelayakan|tak layak|reject|kiv|on hold/i.test(l));
+  const doneLabel = card.labels.find(l => /submitted|fund settle/i.test(l));
   if (DONE_LIST.test(card.list)) r.done = true;
   else if (OUT_LIST.test(card.list)) r.out = card.list;
+  else if (outLabel) r.out = 'Label: ' + outLabel;   // outcome labels are explicit, unlike stage labels
+  else if (doneLabel) r.done = true;
 
   const ev = [];
   card.attachments.forEach(a => ev.push({ t: a.date, kind: 'att', type: classifyAttachment(a, card.name), name: a.name }));
