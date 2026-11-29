@@ -137,7 +137,7 @@
 <footer>
   <span class="lg"><span class="sw" style="background:var(--hair)"></span> ok</span>
   <span class="lg"><span class="sw" style="background:var(--warn)"></span> lebih separuh had</span>
-  <span class="lg"><span class="sw" style="background:var(--critical)"></span> lewat (melebihi had <span id="limitTxt"></span> jam)</span>
+  <span class="lg"><span class="sw" style="background:var(--critical)"></span> lewat (melebihi had <span id="limitTxt"></span>)</span>
   <span id="srcTxt"></span>
 </footer>
 
@@ -156,8 +156,12 @@
       <div><label>Nama akaun bot kiraan</label><input id="cfgBot"></div>
     </div>
     <div class="row">
-      <div><label>Had masa setiap stage (jam)</label><input id="cfgLimit" type="number" min="0.5" step="0.5"></div>
+      <div><label>Hari ini: had masa setiap stage (jam)</label><input id="cfgLimit" type="number" min="0.5" step="0.5"></div>
       <div><label>Auto refresh (saat)</label><input id="cfgRefresh" type="number" min="20" step="10"></div>
+    </div>
+    <div class="row">
+      <div><label>Semua open: tunjuk kad berapa hari ke belakang</label><input id="cfgOpenDays" type="number" min="1" step="1"></div>
+      <div><label>Semua open: lewat selepas berapa hari</label><input id="cfgOpenLimit" type="number" min="0.5" step="0.5"></div>
     </div>
     <div class="actions">
       <button class="btn" id="saveBtn">Simpan &amp; muat semula</button>
@@ -178,7 +182,7 @@ const DEFAULTS = {
   boards: 'Syazwani, Ain, Yaziq, Ardila, Ezza, Yusnita',
   admins: 'Daphne, Xin Hui, xinhui',
   bot: 'stephy lee',
-  limitH: 2, refreshS: 60,
+  limitH: 2, refreshS: 60, openDays: 30, openLimitD: 2,
 };
 const STAGES = [
   { n: 1, name: 'Get Payslip',        owner: 'Tele',  css: 'var(--s1)' },
@@ -282,9 +286,11 @@ function classifyAttachment(a, cardName) {
   const isPdf = /pdf/.test(m) || /\.pdf$/.test(n);
   const isSheet = /sheet|excel/.test(m) || /\.xlsx?$/.test(n);
   const isImg = /^image\//.test(m) || /\.(png|jpe?g|heic|webp)$/.test(n);
+  if (/^\d{2}-\d{4}@/.test(n)) return 'doc'; // other documents named MM-YYYY@NAME
   if (/ctos|ccris/.test(n)) return 'ctos';
+  if (/ace scanner/.test(n)) return 'payslip';
   if (isSheet || /calc|kiraan|overlap|fresh loan|\brce\b/.test(n)) return 'kiraan';
-  if (/consent|borang|persetujuan|akuan|camscanner|sign/.test(n)) return 'consent';
+  if (/consent|borang|persetujuan|akuan|camscanner|sign|^cl[ _-]|\bcl\b/.test(n)) return 'consent';
   if (/payslip|pay slip|slip|gaji|\(c0\d\)/.test(n) || MONTH.test(n)) return 'payslip';
   if (/\bic\b|kwsp|statement|hrmis|butiran|offer|confirmation|kad|surat|bank/.test(n)) return 'doc';
   if (isImg) return 'img';
@@ -357,23 +363,25 @@ function classify(card) {
 function render(data) {
   const now = new Date(), tk = todayKey();
   document.getElementById('today').textContent = fmtDate(now) + ' · ' + fmtTime(now);
-  document.getElementById('limitTxt').textContent = cfg.limitH;
-  const limitMs = cfg.limitH * 3600000;
+  const limitMs = mode === 'today' ? cfg.limitH * 3600000 : cfg.openLimitD * 86400000;
+  const limitTxt = mode === 'today' ? cfg.limitH + ' jam' : cfg.openLimitD + ' hari';
+  document.getElementById('limitTxt').textContent = limitTxt;
+  const windowMs = cfg.openDays * 86400000;
 
   const all = data.cards.map(c => ({ ...c, r: classify(c) }));
   const todays = all.filter(c => c.start && dayKey(c.start) === tk);
   const noStart = all.filter(c => !c.start && dayKey(c.created) === tk && !c.r.done && !c.r.out);
-  const shown = mode === 'today' ? todays : all.filter(c => !c.r.done && !c.r.out);
+  const shown = mode === 'today' ? todays : all.filter(c => now - (c.start || c.created) <= windowMs);
   const active = shown.filter(c => !c.r.done && !c.r.out);
   const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out);
   const late = active.filter(c => now - c.r.since > limitMs);
 
   document.getElementById('stats').innerHTML = [
-    tile(mode === 'today' ? 'Payslip hari ini' : 'Semua open', shown.length),
+    tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length),
     tile('Dalam proses', active.length),
     tile('Selesai / submitted', done.length),
     tile('Keluar / hold', out.length),
-    tile('Lewat > ' + cfg.limitH + 'j', late.length, late.length ? 'crit' : ''),
+    tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : ''),
   ].join('');
 
   const teles = {};
@@ -455,6 +463,7 @@ function schedule() { clearInterval(timer); timer = setInterval(refresh, Math.ma
 function openSettings(err = '') {
   ['Key', 'Token', 'Boards', 'Admins', 'Bot'].forEach(k => document.getElementById('cfg' + k).value = cfg[k.toLowerCase()] ?? '');
   document.getElementById('cfgLimit').value = cfg.limitH; document.getElementById('cfgRefresh').value = cfg.refreshS;
+  document.getElementById('cfgOpenDays').value = cfg.openDays; document.getElementById('cfgOpenLimit').value = cfg.openLimitD;
   document.getElementById('cfgErr').textContent = err;
   document.getElementById('modal').classList.remove('hidden');
 }
@@ -463,7 +472,8 @@ document.getElementById('closeBtn').onclick = () => document.getElementById('mod
 document.getElementById('saveBtn').onclick = () => {
   cfg = { ...cfg, key: document.getElementById('cfgKey').value.trim(), token: document.getElementById('cfgToken').value.trim(),
     boards: document.getElementById('cfgBoards').value, admins: document.getElementById('cfgAdmins').value, bot: document.getElementById('cfgBot').value,
-    limitH: +document.getElementById('cfgLimit').value || 2, refreshS: +document.getElementById('cfgRefresh').value || 60 };
+    limitH: +document.getElementById('cfgLimit').value || 2, refreshS: +document.getElementById('cfgRefresh').value || 60,
+    openDays: +document.getElementById('cfgOpenDays').value || 30, openLimitD: +document.getElementById('cfgOpenLimit').value || 2 };
   saveCfg(); demo = false; history.replaceState(null, '', location.pathname);
   for (const k in commentCache) delete commentCache[k];
   document.getElementById('modal').classList.add('hidden'); refresh(); schedule();
