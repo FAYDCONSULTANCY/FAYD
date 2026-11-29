@@ -1,0 +1,19 @@
+# Payslip Board (FAYD)
+
+Live board untuk TV pejabat: status setiap payslip yang diterima hari ini, dibaca terus dari board Trello setiap tele.
+
+- `index.html` — satu fail sahaja, tiada server. Buka di browser TV.
+- Data dibaca dari Trello API dengan key + token yang disimpan dalam browser itu sahaja.
+- Stage ditentukan secara automatik daripada attachment & comment pada kad (bukan label):
+
+| Stage | Bukti pada kad |
+|---|---|
+| 1 Get Payslip | Started date = hari ini |
+| 2 Preparing Consent | Bot comment `KIRAAN PA · PRINT CTOS … BOLEH PROCEED` |
+| 3 Pending CTOS | Attachment consent / borang sign / CamScanner |
+| 4 Pending Kiraan (Tele) | Attachment `CTOS …` atau bot kiraan |
+| 5 Pending Check (Admin) | Tele comment `sila semak` / `dah update` / attachment `CALCU …` |
+| 6 Pending Close Cust | Admin comment `done checked, proceed close cust` |
+| Selesai / Keluar | Kad dalam list Preparing submit / Submitted / Tiada Kelayakan / Tidak Berminat / KIV |
+
+Preview tanpa Trello: buka `index.html?demo=1`.
