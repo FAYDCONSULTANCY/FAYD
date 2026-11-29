@@ -288,11 +288,11 @@ function classifyAttachment(a, cardName) {
   const isImg = /^image\//.test(m) || /\.(png|jpe?g|heic|webp)$/.test(n);
   if (/^\d{2}-\d{4}@/.test(n)) return 'doc'; // other documents named MM-YYYY@NAME
   if (/ctos|ccris/.test(n)) return 'ctos';
-  if (/ace scanner/.test(n)) return 'payslip';
+  if (/ace scanner|payroll/.test(n)) return 'payslip';
   if (isSheet || /calc|kiraan|overlap|fresh loan|\brce\b/.test(n)) return 'kiraan';
   if (/consent|borang|persetujuan|akuan|camscanner|sign|^cl[ _-]|\bcl\b/.test(n)) return 'consent';
   if (/payslip|pay slip|slip|gaji|\(c0\d\)/.test(n) || MONTH.test(n)) return 'payslip';
-  if (/\bic\b|kwsp|statement|hrmis|butiran|offer|confirmation|kad|surat|bank/.test(n)) return 'doc';
+  if (/\bic\b|kwsp|statement|penyata|hrmis|butiran|offer|confirmation|kad|surat|bank|affin|maybank|cimb|rhb|\bbsn\b|ambank|hong leong|bimb|agro/.test(n)) return 'doc';
   if (isImg) return 'img';
   if (isPdf) { // CTOS reports are often uploaded by admin named only with the customer's name
     const words = lc(cardName).split(/[^a-z]+/).filter(w => w.length >= 3 && !/^(bin|binti|bt|anak|a\/l|a\/p)$/.test(w));
@@ -303,7 +303,7 @@ function classifyAttachment(a, cardName) {
 }
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
-  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [] };
+  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [], rejected: null };
   if (DONE_LIST.test(card.list)) r.done = true;
   else if (OUT_LIST.test(card.list)) r.out = card.list;
 
@@ -337,6 +337,7 @@ function classify(card) {
       if (/print ctos|proceed ctos|boleh ctos|ctos boleh/.test(tx) && !waiting) raise(2, e.t);
       else if (/ctos|ccris/.test(tx) && waiting) raise(3, e.t);
       else if (/ctos|ccris/.test(tx) && /dilampir|lampir|attach|keluar|\bout\b|siap|ambil tindakan/.test(tx)) raise(4, e.t);
+      else if (/reject|tak layak|x layak|tiada kelayakan|no kelayakan|xde kelayakan|x de kelayakan|tidak layak/.test(tx)) { r.rejected = { t: e.t, who: e.who }; ask = null; }
       else if (/proceed close|close cust|done check|dah check|done semak|dah semak|boleh proceed|ok proceed|cust layak|layak:/.test(tx)) { raise(6, e.t); ask = null; }
       else if (isQuestion(tx)) ask = { t: e.t, who: e.who };
     } else { // tele
@@ -346,6 +347,7 @@ function classify(card) {
       else if (/check|update|siap|done|hantar|sila|attach|upload/.test(tx)) raise(5, e.t);
     }
   }
+  if (r.rejected && !r.done && !r.out) r.out = 'Admin reject';
   if (ask) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' });
   if (r.unknownFiles.length) r.markers.push({ k: 'unk', s: '? fail: ' + r.unknownFiles.slice(0, 2).join(', ') });
   if (!card.start) r.markers.push({ k: 'unk', s: 'Tiada Started date' });
@@ -393,6 +395,7 @@ function render(data) {
   const al = [];
   active.filter(c => c.r.markers.some(m => m.k === 'ask')).forEach(c => al.push(`<li>⏳ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · admin tanya, belum reply</span></li>`));
   noStart.forEach(c => al.push(`<li>📅 <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · kad baru hari ini tapi tiada Started date</span></li>`));
+  shown.filter(c => c.r.out === 'Admin reject').forEach(c => al.push(`<li>✖ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · admin reject, sila pindah kad ke Tiada Kelayakan</span></li>`));
   active.filter(c => c.r.markers.some(m => m.k === 'bad')).forEach(c => al.push(`<li>✖ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · bot kata tak layak</span></li>`));
   if (data.missing?.length) al.push(`<li>🔎 Board tidak jumpa di Trello: <b>${esc(data.missing.join(', '))}</b></li>`);
   const A = document.getElementById('alerts');
