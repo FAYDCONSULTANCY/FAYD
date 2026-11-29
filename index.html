@@ -20,7 +20,7 @@
     --serious: #f18a59;
     --critical: #dc3c3d;
     --on-warn: #0b0b0b;
-    /* ordinal blue ramp for 6 stages (dark surface: steps 300 -> 600) */
+    /* ordinal blue ramp for 6 stages (validated on dark surface) */
     --s1: #b6d5f8; --s2: #84b9f3; --s3: #519ced; --s4: #257de0; --s5: #1b64be; --s6: #0f4a96;
     --accent: #338ced;
   }
@@ -61,7 +61,6 @@
   .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
   .tile .k { color: var(--ink-2); font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
   .tile .v { font-size: clamp(26px, 3vw, 40px); font-weight: 700; line-height: 1.1; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .tile .v small { font-size: 14px; color: var(--ink-2); font-weight: 500; margin-left: 6px; }
   .tile.crit .v { color: var(--critical); }
 
   .tele-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 0; }
@@ -102,19 +101,16 @@
   footer .lg { display: inline-flex; align-items: center; gap: 5px; }
   footer .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 
-  /* modal */
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
   .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: min(680px, 100%); max-height: 92vh; overflow: auto; padding: 18px 20px; }
   .panel h2 { margin: 0 0 6px; font-size: 20px; }
   .panel p { color: var(--ink-2); margin: 0 0 12px; font-size: 14px; }
   .panel label { display: block; font-size: 13px; color: var(--ink-2); margin: 10px 0 4px; }
-  .panel input, .panel textarea { width: 100%; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  .panel input { width: 100%; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; }
   .panel .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .panel .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
   .btn { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; font-weight: 600; }
   .panel .err { color: var(--critical); font-size: 14px; margin-top: 10px; }
-  .panel ol { padding-left: 20px; color: var(--ink-2); font-size: 14px; margin: 0 0 8px; }
-  .panel code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 
   @media (max-width: 1100px) { main { grid-template-columns: repeat(3, minmax(0,1fr)); } }
   @media (max-width: 640px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { flex-wrap: wrap; } .refresh { min-width: 0; } }
@@ -185,20 +181,22 @@ const DEFAULTS = {
   limitH: 2, refreshS: 60,
 };
 const STAGES = [
-  { n: 1, name: 'Get Payslip',           owner: 'Tele',  css: 'var(--s1)' },
-  { n: 2, name: 'Preparing Consent',     owner: 'Tele',  css: 'var(--s2)' },
-  { n: 3, name: 'Pending CTOS',          owner: 'CTOS',  css: 'var(--s3)' },
-  { n: 4, name: 'Pending Kiraan',        owner: 'Tele',  css: 'var(--s4)' },
-  { n: 5, name: 'Pending Check',         owner: 'Admin', css: 'var(--s5)' },
-  { n: 6, name: 'Pending Close Cust',    owner: 'Tele',  css: 'var(--s6)' },
+  { n: 1, name: 'Get Payslip',        owner: 'Tele',  css: 'var(--s1)' },
+  { n: 2, name: 'Preparing Consent',  owner: 'Tele',  css: 'var(--s2)' },
+  { n: 3, name: 'Pending CTOS',       owner: 'CTOS',  css: 'var(--s3)' },
+  { n: 4, name: 'Pending Kiraan',     owner: 'Tele',  css: 'var(--s4)' },
+  { n: 5, name: 'Pending Check',      owner: 'Admin', css: 'var(--s5)' },
+  { n: 6, name: 'Pending Close Cust', owner: 'Tele',  css: 'var(--s6)' },
 ];
 const DONE_LIST = /submit|completed|complete doc|fund settle/i;
 const OUT_LIST  = /tiada|tak ada|x de|tidak|berminat|kelayakan|kiv|hold|follow/i;
+const RECYCLE_GAP_MS = 7 * 86400000; // new payslip after 7 quiet days = new cycle
 
 let cfg = loadCfg();
 let mode = 'today';
 let demo = new URLSearchParams(location.search).has('demo');
 let timer = null, lastData = null;
+const commentCache = {}; // boardId -> { byId: Map, newest: Date|null, oldest: Date|null, complete: bool }
 
 // ---------- helpers ----------
 function loadCfg() { try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(LS) || '{}')) }; } catch { return { ...DEFAULTS }; } }
@@ -216,10 +214,29 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 // ---------- Trello fetch ----------
 async function trello(path, params = {}) {
   const u = new URL('https://api.trello.com/1' + path);
-  Object.entries({ ...params, key: cfg.key, token: cfg.token }).forEach(([k, v]) => u.searchParams.set(k, v));
+  Object.entries({ ...params, key: cfg.key, token: cfg.token }).forEach(([k, v]) => { if (v !== undefined && v !== null) u.searchParams.set(k, v); });
   const r = await fetch(u);
   if (!r.ok) throw new Error('Trello ' + r.status + ' pada ' + path);
   return r.json();
+}
+// Comments: cached per board; first load pages back to `needSince`, later loads fetch only what is new.
+async function fetchComments(boardId, needSince) {
+  const c = commentCache[boardId] ||= { byId: new Map(), newest: null, oldest: null, complete: false };
+  const base = { filter: 'commentCard', limit: 1000, fields: 'data,date', memberCreator_fields: 'fullName,username' };
+  const absorb = page => { page.forEach(a => c.byId.set(a.id, a)); for (const a of page) { const d = new Date(a.date); if (!c.newest || d > c.newest) c.newest = d; if (!c.oldest || d < c.oldest) c.oldest = d; } };
+  if (c.newest) { // newer than what we have
+    let since = c.newest.toISOString(), before;
+    for (let i = 0; i < 10; i++) {
+      const page = await trello(`/boards/${boardId}/actions`, { ...base, since, before });
+      absorb(page); if (page.length < 1000) break; before = page[page.length - 1].date;
+    }
+  }
+  for (let i = 0; i < 30 && !c.complete && (!c.oldest || c.oldest > needSince); i++) { // older than what we have
+    const page = await trello(`/boards/${boardId}/actions`, { ...base, before: c.oldest ? c.oldest.toISOString() : undefined });
+    if (!page.length) { c.complete = true; break; }
+    absorb(page); if (page.length < 1000) c.complete = true;
+  }
+  return [...c.byId.values()];
 }
 async function fetchAll() {
   const want = csv(cfg.boards).map(lc);
@@ -228,19 +245,23 @@ async function fetchAll() {
   const missing = want.filter(w => !boards.some(b => lc(b.name) === w));
   const cards = [];
   await Promise.all(boards.map(async b => {
-    const [lists, cs, acts] = await Promise.all([
+    const [lists, members, cs] = await Promise.all([
       trello(`/boards/${b.id}/lists`, { fields: 'name' }),
-      trello(`/boards/${b.id}/cards`, { fields: 'name,idList,labels,start,dateLastActivity,shortUrl', attachments: 'true', attachment_fields: 'name,date', members: 'true', member_fields: 'fullName' }),
-      trello(`/boards/${b.id}/actions`, { filter: 'commentCard', limit: 1000, fields: 'data,date', memberCreator_fields: 'fullName,username' }),
+      trello(`/boards/${b.id}/members`, { fields: 'fullName,username' }),
+      trello(`/boards/${b.id}/cards`, { fields: 'name,idList,labels,start,dateLastActivity,shortUrl', attachments: 'true', attachment_fields: 'name,date,mimeType,idMember' }),
     ]);
     const listName = Object.fromEntries(lists.map(l => [l.id, l.name]));
+    const member = Object.fromEntries(members.map(m => [m.id, { who: m.fullName || '', user: m.username || '' }]));
+    const open = cs.filter(c => !DONE_LIST.test(listName[c.idList] || '') && !OUT_LIST.test(listName[c.idList] || ''));
+    const needSince = open.length ? new Date(Math.min(...open.map(c => idTime(c.id)))) : new Date(Date.now() - 86400000);
+    const acts = await fetchComments(b.id, needSince);
     const byCard = {};
     acts.forEach(a => { (byCard[a.data.card.id] ||= []).push({ text: a.data.text || '', date: new Date(a.date), who: a.memberCreator?.fullName || '', user: a.memberCreator?.username || '' }); });
     cs.forEach(c => cards.push({
       id: c.id, name: c.name, url: c.shortUrl, tele: b.name,
       list: listName[c.idList] || '', labels: (c.labels || []).map(l => l.name).filter(Boolean),
       start: c.start ? new Date(c.start) : null, created: idTime(c.id),
-      attachments: (c.attachments || []).map(a => ({ name: a.name || '', date: new Date(a.date) })),
+      attachments: (c.attachments || []).map(a => ({ name: a.name || '', date: new Date(a.date), mime: a.mimeType || '', ...(member[a.idMember] || { who: '', user: '' }) })),
       comments: byCard[c.id] || [],
     }));
   }));
@@ -248,41 +269,57 @@ async function fetchAll() {
 }
 
 // ---------- stage engine ----------
-function classifyAttachment(name) {
-  const n = lc(name);
-  if (/ctos|ccris/.test(n)) return 'ctos';
-  if (/calcu|kiraan/.test(n)) return 'kiraan';
-  if (/borang|consent|persetujuan|akuan|camscanner|sign/.test(n)) return 'consent';
-  if (/payslip|slip|gaji/.test(n)) return 'payslip';
-  if (/\bic\b|kwsp|statement|hrmis|butiran|offer|confirmation|kad|surat|bank/.test(n)) return 'doc';
-  return 'unknown';
-}
-function role(c) {
-  const who = lc(c.who), user = lc(c.user);
-  if (csv(cfg.admins).map(lc).some(a => who.includes(a) || user.includes(a.replace(/\s/g, '')))) return 'admin';
-  if (lc(cfg.bot) && (who === lc(cfg.bot) || who.includes(lc(cfg.bot))) && /🤖|kiraan pa/i.test(c.text)) return 'bot';
+function roleOf(who, user, text) {
+  const w = lc(who), u = lc(user), bot = lc(cfg.bot);
+  if (bot && (w === bot || w.includes(bot)) && /🤖|kiraan pa/i.test(text || '')) return 'bot';
+  if (bot && (w === bot || w.includes(bot))) return 'admin'; // the bot account's own human comments count as admin
+  if (csv(cfg.admins).map(lc).some(a => a && (w.includes(a) || u.includes(a.replace(/\s/g, ''))))) return 'admin';
   return 'tele';
 }
+const MONTH = /^(jan|feb|mac|mar|apr|mei|may|jun|jul|ogos|aug|sep|okt|oct|nov|dis|dec)[a-z]*[ _-]?\d{4}/;
+function classifyAttachment(a, cardName) {
+  const n = lc(a.name), m = lc(a.mime);
+  const isPdf = /pdf/.test(m) || /\.pdf$/.test(n);
+  const isSheet = /sheet|excel/.test(m) || /\.xlsx?$/.test(n);
+  const isImg = /^image\//.test(m) || /\.(png|jpe?g|heic|webp)$/.test(n);
+  if (/ctos|ccris/.test(n)) return 'ctos';
+  if (isSheet || /calc|kiraan|overlap|fresh loan|\brce\b/.test(n)) return 'kiraan';
+  if (/consent|borang|persetujuan|akuan|camscanner|sign/.test(n)) return 'consent';
+  if (/payslip|pay slip|slip|gaji|\(c0\d\)/.test(n) || MONTH.test(n)) return 'payslip';
+  if (/\bic\b|kwsp|statement|hrmis|butiran|offer|confirmation|kad|surat|bank/.test(n)) return 'doc';
+  if (isImg) return 'img';
+  if (isPdf) { // CTOS reports are often uploaded by admin named only with the customer's name
+    const words = lc(cardName).split(/[^a-z]+/).filter(w => w.length >= 3 && !/^(bin|binti|bt|anak|a\/l|a\/p)$/.test(w));
+    const hit = words.filter(w => n.includes(w)).length;
+    if (roleOf(a.who, a.user) === 'admin' || hit >= Math.min(2, words.length)) return 'ctos';
+  }
+  return 'unknown';
+}
+const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
   const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [] };
   if (DONE_LIST.test(card.list)) r.done = true;
   else if (OUT_LIST.test(card.list)) r.out = card.list;
 
   const ev = [];
-  card.attachments.forEach(a => ev.push({ t: a.date, kind: 'att', type: classifyAttachment(a.name), name: a.name }));
-  card.comments.forEach(c => ev.push({ t: c.date, kind: 'cmt', role: role(c), text: c.text, who: c.who }));
+  card.attachments.forEach(a => ev.push({ t: a.date, kind: 'att', type: classifyAttachment(a, card.name), name: a.name }));
+  card.comments.forEach(c => ev.push({ t: c.date, kind: 'cmt', role: roleOf(c.who, c.user, c.text), text: c.text, who: c.who }));
   ev.sort((a, b) => a.t - b.t);
 
-  let ask = null;
+  let ask = null, lastT = card.created;
   const raise = (s, t) => { if (s > r.stage) { r.stage = s; r.since = t; } };
   for (const e of ev) {
     if (e.kind === 'att') {
-      if (e.type === 'consent') raise(3, e.t);
+      if (e.type === 'payslip') {
+        if (r.stage >= 3 && e.t - lastT > RECYCLE_GAP_MS) { r.stage = 1; r.since = e.t; ask = null; } // new cycle with a new payslip
+      }
+      else if (e.type === 'consent') raise(3, e.t);
       else if (e.type === 'ctos') raise(4, e.t);
       else if (e.type === 'kiraan') raise(5, e.t);
       else if (e.type === 'unknown') r.unknownFiles.push(e.name);
-      continue;
+      lastT = e.t; continue;
     }
+    lastT = e.t;
     const tx = lc(e.text);
     if (e.role === 'bot') {
       if (/print ctos/.test(tx)) {
@@ -290,18 +327,23 @@ function classify(card) {
         else raise(2, e.t);
       } else raise(4, e.t);
     } else if (e.role === 'admin') {
-      if (/done check|dah check|proceed close|boleh close|boleh proceed|proceed/.test(tx)) { raise(6, e.t); ask = null; }
-      else { raise(5, e.t); ask = { t: e.t, who: e.who }; }
+      const waiting = /pending|nanti|tunggu|belum/.test(tx);
+      if (/print ctos|proceed ctos|boleh ctos|ctos boleh/.test(tx) && !waiting) raise(2, e.t);
+      else if (/ctos|ccris/.test(tx) && waiting) raise(3, e.t);
+      else if (/ctos|ccris/.test(tx) && /dilampir|lampir|attach|keluar|\bout\b|siap|ambil tindakan/.test(tx)) raise(4, e.t);
+      else if (/proceed close|close cust|done check|dah check|done semak|dah semak|boleh proceed|ok proceed|cust layak|layak:/.test(tx)) { raise(6, e.t); ask = null; }
+      else if (isQuestion(tx)) ask = { t: e.t, who: e.who };
     } else { // tele
-      if (ask) ask = null;
-      if (/semak|check|update|lengkap|siap|done|dah hantar|sila/.test(tx)) raise(5, e.t);
+      ask = null;
+      if (/calc|kiraan|semak|lengkap/.test(tx)) raise(5, e.t);
+      else if (/ctos|ccris/.test(tx)) raise(3, e.t);
+      else if (/check|update|siap|done|hantar|sila|attach|upload/.test(tx)) raise(5, e.t);
     }
   }
   if (ask) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' });
   if (r.unknownFiles.length) r.markers.push({ k: 'unk', s: '? fail: ' + r.unknownFiles.slice(0, 2).join(', ') });
   if (!card.start) r.markers.push({ k: 'unk', s: 'Tiada Started date' });
-  // fall back to label hint when no evidence at all
-  if (r.stage === 1 && !ev.length) {
+  if (r.stage === 1 && !ev.length) { // no evidence at all: fall back to label hint
     const L = lc(card.labels.join(' '));
     if (/close cust/.test(L)) { r.stage = 6; r.markers.push({ k: 'unk', s: 'ikut label' }); }
     else if (/kiraan/.test(L)) { r.stage = 4; r.markers.push({ k: 'unk', s: 'ikut label' }); }
@@ -321,12 +363,11 @@ function render(data) {
   const all = data.cards.map(c => ({ ...c, r: classify(c) }));
   const todays = all.filter(c => c.start && dayKey(c.start) === tk);
   const noStart = all.filter(c => !c.start && dayKey(c.created) === tk && !c.r.done && !c.r.out);
-  let shown = mode === 'today' ? todays : all.filter(c => !c.r.done && !c.r.out);
+  const shown = mode === 'today' ? todays : all.filter(c => !c.r.done && !c.r.out);
   const active = shown.filter(c => !c.r.done && !c.r.out);
   const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out);
   const late = active.filter(c => now - c.r.since > limitMs);
 
-  // stats
   document.getElementById('stats').innerHTML = [
     tile(mode === 'today' ? 'Payslip hari ini' : 'Semua open', shown.length),
     tile('Dalam proses', active.length),
@@ -335,14 +376,12 @@ function render(data) {
     tile('Lewat > ' + cfg.limitH + 'j', late.length, late.length ? 'crit' : ''),
   ].join('');
 
-  // per tele
   const teles = {};
   shown.forEach(c => { const t = teles[c.tele] ||= { n: 0, d: 0, l: 0 }; t.n++; if (c.r.done) t.d++; if (!c.r.done && !c.r.out && now - c.r.since > limitMs) t.l++; });
   csv(cfg.boards).forEach(b => { teles[b] ||= { n: 0, d: 0, l: 0 }; });
   document.getElementById('teleRow').innerHTML = Object.entries(teles).map(([k, v]) =>
     `<span class="tele">${esc(k)} <b>${v.n}</b>${v.l ? ` <span style="color:var(--critical)">⚠ ${v.l} lewat</span>` : ''}${v.d ? `<span class="done">✓ ${v.d}</span>` : ''}</span>`).join('');
 
-  // alerts
   const al = [];
   active.filter(c => c.r.markers.some(m => m.k === 'ask')).forEach(c => al.push(`<li>⏳ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · admin tanya, belum reply</span></li>`));
   noStart.forEach(c => al.push(`<li>📅 <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · kad baru hari ini tapi tiada Started date</span></li>`));
@@ -352,7 +391,6 @@ function render(data) {
   A.classList.toggle('hidden', !al.length);
   A.innerHTML = `<h2>⚠ Perlu tindakan (${al.length})</h2><ul>${al.join('')}</ul>`;
 
-  // board
   document.getElementById('board').innerHTML = STAGES.map(s => {
     const cs = active.filter(c => c.r.stage === s.n).sort((a, b) => a.r.since - b.r.since);
     return `<section class="col" style="--stage:${s.css}">
@@ -385,19 +423,19 @@ function demoData() {
   const bot = (text, ms) => ({ text, date: t(ms), who: 'stephy lee', user: 'stephy' });
   const adm = (text, ms) => ({ text, date: t(ms), who: 'DAPHNE', user: 'daphne1702' });
   const tel = (text, ms, who) => ({ text, date: t(ms), who, user: who.toLowerCase() });
-  const att = (name, ms) => ({ name, date: t(ms) });
+  const att = (name, ms, who = 'Tele', mime = '') => ({ name, date: t(ms), who, user: who.toLowerCase(), mime });
   return { boards: csv(DEFAULTS.boards), missing: [], cards: [
     mk('AHMAD FARIS BIN OSMAN', 'Ain', { labels: ['BIMB'], att: [att('PAYSLIP BLN 11 - FARIS', 20 * m)], start: 25 * m }),
     mk('SITI AISYAH BINTI RAMLI', 'Syazwani', { labels: ['PBB'], att: [att('PAYSLIP BLN 11 - AISYAH', 3 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS · SITI AISYAH\n✅ BOLEH PROCEED PRINT CTOS', 2.6 * h)] }),
     mk('MOHD HAFIZ BIN AZMI', 'Yaziq', { labels: ['WF'], att: [att('PAYSLIP BLN 11 - HAFIZ', 5 * h), att('BORANG CONSENT - SIGN HAFIZ', 50 * m)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS\n✅ BOLEH PROCEED PRINT CTOS', 4 * h)] }),
-    mk('NURUL HUDA BINTI ISMAIL', 'Ardila', { labels: ['YTAA'], att: [att('PAYSLIP - HUDA', 7 * h), att('CamScanner 29-11-2026 09.10.pdf', 5 * h), att('CTOS - NURUL HUDA', 2.5 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS ✅ BOLEH PROCEED', 6 * h), bot('🤖 KIRAAN PA · NURUL HUDA · slip 2026-11\n✅ BANK ISLAM — Loan RM98,000 · CASH IN HAND RM41,200', 2.4 * h)], start: 7 * h }),
-    mk('LIM WEI JIAN', 'Ezza', { labels: ['BRT'], att: [att('PAYSLIP - WEI JIAN', 6 * h), att('CTOS - LIM WEI JIAN', 4 * h), att('CALCU BRT - WEI JIAN', 1.2 * h)], cmt: [tel('@daphne1702 saya dah update kiraan & ctos, sila semak tq', 70 * m, 'Ezza')], start: 6 * h }),
-    mk('RAJESWARI A/P MUNIANDY', 'Yusnita', { labels: ['BIMB'], att: [att('PAYSLIP - RAJES', 8 * h), att('CTOS - RAJESWARI', 6 * h), att('CALCU BIMB - RAJES', 4 * h)], cmt: [tel('@daphne1702 dah update kiraan, sila semak', 3.9 * h, 'Yusnita'), adm('@yusnita cust ada loan BIMB, dah tukar gaji? sila double confirm', 2.2 * h)], start: 8 * h }),
+    mk('NURUL HUDA BINTI ISMAIL', 'Ardila', { labels: ['YTAA'], att: [att('PAYSLIP - HUDA', 7 * h), att('CamScanner 29-11-2026 09.10.pdf', 5 * h), att('NURUL HUDA BINTI ISMAIL.pdf', 2.5 * h, 'DAPHNE', 'application/pdf')], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS ✅ BOLEH PROCEED', 6 * h), bot('🤖 KIRAAN PA · NURUL HUDA · slip 2026-11\n✅ BANK ISLAM — Loan RM98,000 · CASH IN HAND RM41,200', 2.4 * h)], start: 7 * h }),
+    mk('LIM WEI JIAN', 'Ezza', { labels: ['BRT'], att: [att('PAYSLIP - WEI JIAN', 6 * h), att('CTOS - LIM WEI JIAN', 4 * h), att('CALC BRT - WEI JIAN.xlsx', 1.2 * h)], cmt: [tel('@daphne1702 calc attached, pls check tq', 70 * m, 'Ezza')], start: 6 * h }),
+    mk('RAJESWARI A/P MUNIANDY', 'Yusnita', { labels: ['BIMB'], att: [att('PAYSLIP - RAJES', 8 * h), att('CTOS - RAJESWARI', 6 * h), att('YTAA - RAJESWARI.xlsx', 4 * h)], cmt: [tel('@daphne1702 dah update kiraan, sila semak', 3.9 * h, 'Yusnita'), adm('@yusnita cust ada loan BIMB, dah tukar gaji? sila double confirm', 2.2 * h)], start: 8 * h }),
     mk('AZLAN BIN KAMARUDDIN', 'Ain', { labels: ['PBB'], att: [att('PAYSLIP - AZLAN', 9 * h), att('CTOS - AZLAN', 7 * h), att('CALCU PBB - AZLAN', 5 * h)], cmt: [tel('@daphne1702 sila semak kiraan', 4.8 * h, 'Ain'), adm('@ainnatasya done checked, proceed close cust, tq', 40 * m)], start: 9 * h }),
     mk('TAN MEI LING', 'Syazwani', { labels: ['BIMB'], att: [att('PAYSLIP - MEI LING', 9 * h), att('CTOS - TAN MEI LING', 8 * h), att('CALCU BIMB - MEI LING', 6 * h)], cmt: [adm('done checked, proceed close cust', 5 * h)], list: 'Preparing submit', start: 9 * h }),
     mk('WONG KAH HOE', 'Yaziq', { labels: [], att: [att('PAYSLIP - KAH HOE', 4 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS\n❌ TIDAK LAYAK - DSR melebihi had', 3.5 * h)], list: 'Tiada Kelayakan', start: 4 * h }),
-    mk('NOR AZIZAH BINTI HASSAN', 'Ardila', { labels: ['WF'], att: [att('PAYSLIP - AZIZAH', 2.5 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS ✅ BOLEH PROCEED PRINT CTOS', 2.3 * h)], start: 2.5 * h }),
-    mk('KUMAR A/L SUBRAMANIAM', 'Ezza', { labels: ['PBB'], att: [att('PAYSLIP - KUMAR', 1.5 * h), att('IMG_2291.jpg', 1.2 * h)], start: null }),
+    mk('NOR AZIZAH BINTI HASSAN', 'Ardila', { labels: ['WF'], att: [att('PAYSLIP - AZIZAH', 2.5 * h)], cmt: [adm('@ardila done check payslip, can proceed print CTOS, tq', 2.3 * h)], start: 2.5 * h }),
+    mk('KUMAR A/L SUBRAMANIAM', 'Ezza', { labels: ['PBB'], att: [att('PAYSLIP - KUMAR', 1.5 * h), att('IMG_2291.jpg', 1.2 * h, 'Tele', 'image/jpeg')], start: null }),
   ].map((c, i) => ({ ...c, id: 'demo' + i })) };
 }
 
@@ -427,6 +465,7 @@ document.getElementById('saveBtn').onclick = () => {
     boards: document.getElementById('cfgBoards').value, admins: document.getElementById('cfgAdmins').value, bot: document.getElementById('cfgBot').value,
     limitH: +document.getElementById('cfgLimit').value || 2, refreshS: +document.getElementById('cfgRefresh').value || 60 };
   saveCfg(); demo = false; history.replaceState(null, '', location.pathname);
+  for (const k in commentCache) delete commentCache[k];
   document.getElementById('modal').classList.add('hidden'); refresh(); schedule();
 };
 document.getElementById('demoBtn').onclick = () => { demo = true; document.getElementById('modal').classList.add('hidden'); refresh(); };
@@ -436,7 +475,8 @@ function setMode(m) { mode = m; document.getElementById('modeToday').setAttribut
 document.getElementById('themeBtn').onclick = () => { const r = document.documentElement; const next = r.dataset.theme === 'light' ? 'dark' : 'light'; r.dataset.theme = next; try { localStorage.setItem('payslipBoard.theme', next); } catch {} };
 try { const th = localStorage.getItem('payslipBoard.theme'); if (th) document.documentElement.dataset.theme = th; } catch {}
 
-setInterval(() => { if (lastData) render(lastData); }, 60000); // re-tick ages every minute
+window.__payslipBoard = { classify, classifyAttachment, roleOf }; // for tests
+setInterval(() => { if (lastData) render(lastData); }, 60000);
 if (!demo && !(cfg.key && cfg.token)) openSettings();
 refresh(); schedule();
 })();
