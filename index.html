@@ -199,8 +199,8 @@ const DEFAULTS = {
   limitH: 2, refreshS: 60, openDays: 30, openLimitD: 2,
 };
 const STAGES = [
-  { n: 1, name: 'Get Payslip',        owner: 'Tele',  css: 'var(--s1)' },
-  { n: 2, name: 'Preparing Consent',  owner: 'Tele',  css: 'var(--s2)' },
+  { n: 1, name: 'Get Payslip',        owner: 'Tele · belum ada payslip',  css: 'var(--s1)' },
+  { n: 2, name: 'Preparing Consent',  owner: 'Tele · payslip dah ada',  css: 'var(--s2)' },
   { n: 3, name: 'Pending CTOS',       owner: 'CTOS',  css: 'var(--s3)' },
   { n: 4, name: 'Pending Kiraan',     owner: 'Tele',  css: 'var(--s4)' },
   { n: 5, name: 'Pending Check',      owner: 'Admin', css: 'var(--s5)' },
@@ -336,6 +336,7 @@ function classify(card) {
     if (e.kind === 'att') {
       if (e.type === 'payslip') {
         if (r.stage >= 3 && e.t - lastT > RECYCLE_GAP_MS) { r.stage = 1; r.since = e.t; ask = null; } // new cycle with a new payslip
+        raise(2, e.t); // payslip in hand: tele now prepares consent
       }
       else if (e.type === 'consent') raise(3, e.t);
       else if (e.type === 'ctos') raise(4, e.t);
@@ -366,7 +367,7 @@ function classify(card) {
     }
   }
   if (r.rejected && !r.done && !r.out) r.out = 'Admin reject';
-  if (ask) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' });
+  if (ask && r.stage > 1) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' }); // at stage 1 the admin's note is just 'go get the payslip'
   if (r.unknownFiles.length) r.markers.push({ k: 'unk', s: '? fail: ' + r.unknownFiles.slice(0, 2).join(', ') });
   if (!card.start) r.markers.push({ k: 'unk', s: 'Tiada Started date' });
   if (r.stage === 1 && !ev.length) { // no evidence at all: fall back to label hint
@@ -398,7 +399,7 @@ function render(data) {
   const late = active.filter(c => now - c.r.since > limitMs);
 
   document.getElementById('stats').innerHTML = [
-    tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started date = hari ini' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
+    tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started date = hari ini (termasuk lead belum ada payslip)' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
     tile('Dalam proses', active.length, '', 'Stage 1–6, termasuk Fund Settle'),
     tile('Selesai / submitted', done.length, '', 'List/label Preparing submit · Submitted · Completed doc'),
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
