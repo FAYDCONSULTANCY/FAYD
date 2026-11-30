@@ -199,8 +199,8 @@ const DEFAULTS = {
   limitH: 2, refreshS: 60, openDays: 30, openLimitD: 2,
 };
 const STAGES = [
-  { n: 1, name: 'Get Payslip',        owner: 'Tele · belum ada payslip',  css: 'var(--s1)' },
-  { n: 2, name: 'Preparing Consent',  owner: 'Tele · payslip dah ada',  css: 'var(--s2)' },
+  { n: 1, name: 'Get Payslip',        owner: 'Tele · payslip dah ada',  css: 'var(--s1)' },
+  { n: 2, name: 'Preparing Consent',  owner: 'Tele',  css: 'var(--s2)' },
   { n: 3, name: 'Pending CTOS',       owner: 'CTOS',  css: 'var(--s3)' },
   { n: 4, name: 'Pending Kiraan',     owner: 'Tele',  css: 'var(--s4)' },
   { n: 5, name: 'Pending Check',      owner: 'Admin', css: 'var(--s5)' },
@@ -317,7 +317,7 @@ function classifyAttachment(a, cardName) {
 }
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
-  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [], rejected: null };
+  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [], rejected: null, hasPayslip: false };
   const outLabel = card.labels.find(l => /berminat|kelayakan|tak layak|reject|kiv|on hold/i.test(l));
   const doneLabel = card.labels.find(l => /submitted/i.test(l));
   if (DONE_LIST.test(card.list)) r.done = true;
@@ -336,7 +336,7 @@ function classify(card) {
     if (e.kind === 'att') {
       if (e.type === 'payslip') {
         if (r.stage >= 3 && e.t - lastT > RECYCLE_GAP_MS) { r.stage = 1; r.since = e.t; ask = null; } // new cycle with a new payslip
-        raise(2, e.t); // payslip in hand: tele now prepares consent
+        if (!r.hasPayslip) { r.hasPayslip = true; r.since = e.t; } // stage 1 clock starts when the payslip arrives
       }
       else if (e.type === 'consent') raise(3, e.t);
       else if (e.type === 'ctos') raise(4, e.t);
@@ -367,7 +367,7 @@ function classify(card) {
     }
   }
   if (r.rejected && !r.done && !r.out) r.out = 'Admin reject';
-  if (ask && r.stage > 1) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' }); // at stage 1 the admin's note is just 'go get the payslip'
+  if (ask) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' });
   if (r.unknownFiles.length) r.markers.push({ k: 'unk', s: '? fail: ' + r.unknownFiles.slice(0, 2).join(', ') });
   if (!card.start) r.markers.push({ k: 'unk', s: 'Tiada Started date' });
   if (r.stage === 1 && !ev.length) { // no evidence at all: fall back to label hint
@@ -390,7 +390,8 @@ function render(data) {
   document.getElementById('refreshTxt2').textContent = cfg.refreshS;
   const windowMs = cfg.openDays * 86400000;
 
-  const all = data.cards.map(c => ({ ...c, r: classify(c) }));
+  // a card without a payslip file and no later evidence is only a lead (tele still chasing the payslip): not a payslip received
+  const all = data.cards.map(c => ({ ...c, r: classify(c) })).filter(c => c.r.hasPayslip || c.r.stage > 1);
   const todays = all.filter(c => c.start && dayKey(c.start) === tk);
   const noStart = all.filter(c => !c.start && dayKey(c.created) === tk && !c.r.done && !c.r.out);
   const shown = mode === 'today' ? todays : all.filter(c => now - (c.start || c.created) <= windowMs);
@@ -399,7 +400,7 @@ function render(data) {
   const late = active.filter(c => now - c.r.since > limitMs);
 
   document.getElementById('stats').innerHTML = [
-    tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started date = hari ini (termasuk lead belum ada payslip)' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
+    tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started = hari ini & payslip dah upload' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
     tile('Dalam proses', active.length, '', 'Stage 1–6, termasuk Fund Settle'),
     tile('Selesai / submitted', done.length, '', 'List/label Preparing submit · Submitted · Completed doc'),
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
