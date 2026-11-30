@@ -339,7 +339,7 @@ function classify(card) {
       }
       else if (e.type === 'consent') raise(3, e.t);
       else if (e.type === 'ctos') raise(4, e.t);
-      else if (e.type === 'kiraan') raise(5, e.t);
+      else if (e.type === 'kiraan') raise(4, e.t); // a calc file alone is still tele's job; only tele's comment to admin moves it to 5
       else if (e.type === 'unknown') r.unknownFiles.push(e.name);
       lastT = e.t; continue;
     }
