@@ -397,23 +397,20 @@ function render(data) {
   const active = shown.filter(c => !c.r.done && !c.r.out);
   const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out);
   const late = active.filter(c => now - c.r.since > limitMs);
-  const isLead = c => !c.r.done && !c.r.out && c.r.stage === 1; // card opened, no payslip yet
-  const leads = shown.filter(isLead), withSlip = shown.filter(c => !isLead(c));
 
   document.getElementById('stats').innerHTML = [
-    tile(mode === 'today' ? 'Payslip hari ini' : `Payslip ${cfg.openDays} hari`, withSlip.length, '', mode === 'today' ? 'Started = hari ini & payslip dah ada' : `Started ${cfg.openDays} hari ke belakang & payslip dah ada`),
-    tile('Lead belum payslip', leads.length, '', 'Kad dibuka, tele belum dapat payslip'),
-    tile('Dalam proses', active.length - leads.length, '', 'Stage 2–6, termasuk Fund Settle'),
+    tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started date = hari ini (termasuk lead belum ada payslip)' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
+    tile('Dalam proses', active.length, '', 'Stage 1–6, termasuk Fund Settle'),
     tile('Selesai / submitted', done.length, '', 'List/label Preparing submit · Submitted · Completed doc'),
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
 
   const teles = {};
-  shown.forEach(c => { const t = teles[c.tele] ||= { n: 0, d: 0, l: 0, lead: 0 }; if (isLead(c)) t.lead++; else t.n++; if (c.r.done) t.d++; if (!c.r.done && !c.r.out && now - c.r.since > limitMs) t.l++; });
-  csv(cfg.boards).forEach(b => { teles[b] ||= { n: 0, d: 0, l: 0, lead: 0 }; });
+  shown.forEach(c => { const t = teles[c.tele] ||= { n: 0, d: 0, l: 0 }; t.n++; if (c.r.done) t.d++; if (!c.r.done && !c.r.out && now - c.r.since > limitMs) t.l++; });
+  csv(cfg.boards).forEach(b => { teles[b] ||= { n: 0, d: 0, l: 0 }; });
   document.getElementById('teleRow').innerHTML = Object.entries(teles).map(([k, v]) =>
-    `<span class="tele">${esc(k)} <b>${v.n}</b>${v.lead ? `<span class="done">+${v.lead} lead</span>` : ''}${v.l ? ` <span style="color:var(--critical)">⚠ ${v.l} lewat</span>` : ''}${v.d ? `<span class="done">✓ ${v.d}</span>` : ''}</span>`).join('');
+    `<span class="tele">${esc(k)} <b>${v.n}</b>${v.l ? ` <span style="color:var(--critical)">⚠ ${v.l} lewat</span>` : ''}${v.d ? `<span class="done">✓ ${v.d}</span>` : ''}</span>`).join('');
 
   const al = [];
   active.filter(c => c.r.markers.some(m => m.k === 'ask')).forEach(c => al.push(`<li>⏳ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · admin tanya, belum reply</span></li>`));
