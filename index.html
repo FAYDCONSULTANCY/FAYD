@@ -77,11 +77,6 @@
   .tele b { font-variant-numeric: tabular-nums; }
   .tele .done { color: var(--ink-2); }
 
-  .alerts { margin: 8px 20px 0; background: #fff4f4; border: 1px solid var(--critical); border-radius: 10px; padding: 6px 14px; flex-shrink: 0; }
-  :root[data-theme="dark"] .alerts { background: var(--surface); }
-  .alerts h2 { margin: 0 0 4px; font-size: 15px; color: var(--critical); display: flex; align-items: center; gap: 8px; }
-  .alerts ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; max-height: 2.9em; overflow: hidden; scroll-behavior: smooth; }
-  .alerts li .who { color: var(--ink-2); }
 
   main { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 10px 20px 12px; min-height: 45vh; }
   .col { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -145,7 +140,6 @@
 
 <section class="stats" id="stats"></section>
 <section class="tele-row" id="teleRow"></section>
-<section class="alerts hidden" id="alerts"></section>
 <main id="board"></main>
 <footer>
   <span class="lg"><span class="sw" style="background:var(--hair)"></span> ok</span>
@@ -398,7 +392,6 @@ function render(data) {
   // a card without a payslip file and no later evidence is only a lead (tele still chasing the payslip): not a payslip received
   const all = data.cards.map(c => ({ ...c, r: classify(c) })).filter(c => c.r.hasPayslip || c.r.stage > 1);
   const todays = all.filter(c => c.start && dayKey(c.start) === tk);
-  const noStart = all.filter(c => !c.start && dayKey(c.created) === tk && !c.r.done && !c.r.out && !c.r.closed);
   const shown = mode === 'today' ? todays : all.filter(c => now - (c.start || c.created) <= windowMs);
   const active = shown.filter(c => !c.r.done && !c.r.out && !c.r.closed);
   const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out), closed = shown.filter(c => c.r.closed);
@@ -418,16 +411,6 @@ function render(data) {
   csv(cfg.boards).forEach(b => { teles[b] ||= { n: 0, d: 0, l: 0 }; });
   document.getElementById('teleRow').innerHTML = Object.entries(teles).map(([k, v]) =>
     `<span class="tele">${esc(k)} <b>${v.n}</b>${v.l ? ` <span style="color:var(--critical)">⚠ ${v.l} lewat</span>` : ''}${v.d ? `<span class="done">✓ ${v.d}</span>` : ''}</span>`).join('');
-
-  const al = [];
-  active.filter(c => c.r.markers.some(m => m.k === 'ask')).forEach(c => al.push(`<li>⏳ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · admin tanya, belum reply</span></li>`));
-  noStart.forEach(c => al.push(`<li>📅 <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · kad baru hari ini tapi tiada Started date</span></li>`));
-  shown.filter(c => c.r.out === 'Admin reject').forEach(c => al.push(`<li>✖ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · admin reject, sila pindah kad ke Tiada Kelayakan</span></li>`));
-  active.filter(c => c.r.markers.some(m => m.k === 'bad')).forEach(c => al.push(`<li>✖ <b>${esc(c.name)}</b> <span class="who">· ${esc(c.tele)} · bot kata tak layak</span></li>`));
-  if (data.missing?.length) al.push(`<li>🔎 Board tidak jumpa di Trello: <b>${esc(data.missing.join(', '))}</b></li>`);
-  const A = document.getElementById('alerts');
-  A.classList.toggle('hidden', !al.length);
-  A.innerHTML = `<h2>⚠ Perlu tindakan (${al.length})</h2><ul>${al.join('')}</ul>`;
 
   const keep = [...document.querySelectorAll('.col-b')].map(el => el.scrollTop);
   document.getElementById('board').innerHTML = STAGES.map(s => {
@@ -525,7 +508,7 @@ setInterval(() => {
   if (!cfg.scrollS) return;
   scrollTick++;
   if (scrollTick % cfg.scrollS !== 0) return;
-  document.querySelectorAll('.col-b, .alerts ul').forEach(el => {
+  document.querySelectorAll('.col-b').forEach(el => {
     if (el.scrollHeight <= el.clientHeight + 4) return;
     const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
     el.scrollTo({ top: atEnd ? 0 : el.scrollTop + el.clientHeight - 24, behavior: 'smooth' });
