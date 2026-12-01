@@ -314,7 +314,7 @@ function classifyAttachment(a, cardName) {
 }
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
-  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false };
+  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false, hasDocs: false };
   const outLabel = card.labels.find(l => /berminat|kelayakan|tak layak|reject|kiv|on hold/i.test(l));
   const doneLabel = card.labels.find(l => /submitted/i.test(l));
   const closedLabel = card.labels.find(l => /prepare doc|keputusan cust/i.test(l)); // close cust already done, waiting on the customer
@@ -337,9 +337,9 @@ function classify(card) {
         if (r.stage >= 3 && e.t - lastT > RECYCLE_GAP_MS) { r.stage = 1; r.since = e.t; ask = null; } // new cycle with a new payslip
         if (!r.hasPayslip) { r.hasPayslip = true; r.since = e.t; } // stage 1 clock starts when the payslip arrives
       }
-      else if (e.type === 'consent') raise(3, e.t);
-      else if (e.type === 'ctos') raise(4, e.t);
-      else if (e.type === 'kiraan') raise(4, e.t); // a calc file alone is still tele's job; only tele's comment to admin moves it to 5
+      else if (e.type === 'consent') { r.hasDocs = true; raise(3, e.t); }
+      else if (e.type === 'ctos') { r.hasDocs = true; raise(4, e.t); }
+      else if (e.type === 'kiraan') { r.hasDocs = true; raise(4, e.t); } // a calc file alone is still tele's job; only tele's comment to admin moves it to 5
       else if (e.type === 'unknown') r.unknownFiles.push(e.name);
       lastT = e.t; continue;
     }
@@ -362,7 +362,7 @@ function classify(card) {
       ask = null;
       if (/calc|kiraan|semak|lengkap/.test(tx)) raise(5, e.t);
       else if (/ctos|ccris/.test(tx)) raise(3, e.t);
-      else if (/check|update|siap|done|hantar|sila|attach|upload/.test(tx)) raise(5, e.t);
+      else if (/check|update|siap|attach|upload/.test(tx)) raise(5, e.t);
     }
   }
   if (r.rejected && !r.done && !r.out && !r.closed) r.out = 'Admin reject';
@@ -390,7 +390,7 @@ function render(data) {
   const windowMs = cfg.openDays * 86400000;
 
   // a card without a payslip file and no later evidence is only a lead (tele still chasing the payslip): not a payslip received
-  const all = data.cards.map(c => ({ ...c, r: classify(c) })).filter(c => c.r.hasPayslip || c.r.stage > 1);
+  const all = data.cards.map(c => ({ ...c, r: classify(c) })).filter(c => c.r.hasPayslip || c.r.hasDocs);
   const todays = all.filter(c => c.start && dayKey(c.start) === tk);
   const shown = mode === 'today' ? todays : all.filter(c => now - (c.start || c.created) <= windowMs);
   const active = shown.filter(c => !c.r.done && !c.r.out && !c.r.closed);
