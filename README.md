@@ -14,7 +14,8 @@ Live board untuk TV pejabat: status setiap payslip yang diterima hari ini, dibac
 | 4 Pending Kiraan (Tele) | Attachment `CTOS …` atau bot kiraan |
 | 5 Pending Check (Admin) | Tele comment `sila semak` / `dah update` / attachment `CALCU …` |
 | 6 Pending Close Cust | Admin comment `done checked, proceed close cust` |
-| Selesai | List/label Preparing submit / Submitted / Completed doc, atau label Pending cust prepare doc / Pending keputusan cust (close cust dah selesai). Fund Settle kekal dalam proses |
+| Dah Close Cust | Label Pending cust prepare doc / Pending keputusan cust (close cust dah selesai, tunggu pelanggan) |
+| Submitted | List/label Preparing submit / Submitted / Completed doc. Fund Settle kekal dalam proses |
 | Keluar / Hold | List/label Tiada Kelayakan / Tidak Berminat / KIV / Follow up, atau admin comment `proceed reject` / `tiada kelayakan` |
 
 Preview tanpa Trello: buka `index.html?demo=1`.

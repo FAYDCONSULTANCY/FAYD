@@ -320,13 +320,15 @@ function classifyAttachment(a, cardName) {
 }
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
-  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, unknownFiles: [], rejected: null, hasPayslip: false };
+  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false };
   const outLabel = card.labels.find(l => /berminat|kelayakan|tak layak|reject|kiv|on hold/i.test(l));
-  const doneLabel = card.labels.find(l => /submitted|prepare doc|keputusan cust/i.test(l)); // 'pending cust prepare doc' / 'pending keputusan cust' = close cust already done
+  const doneLabel = card.labels.find(l => /submitted/i.test(l));
+  const closedLabel = card.labels.find(l => /prepare doc|keputusan cust/i.test(l)); // close cust already done, waiting on the customer
   if (DONE_LIST.test(card.list)) r.done = true;
   else if (OUT_LIST.test(card.list)) r.out = card.list;
   else if (outLabel) r.out = 'Label: ' + outLabel;   // outcome labels are explicit, unlike stage labels
   else if (doneLabel) r.done = true;
+  else if (closedLabel) r.closed = closedLabel;
 
   const ev = [];
   card.attachments.forEach(a => ev.push({ t: a.date, kind: 'att', type: classifyAttachment(a, card.name), name: a.name }));
@@ -369,7 +371,7 @@ function classify(card) {
       else if (/check|update|siap|done|hantar|sila|attach|upload/.test(tx)) raise(5, e.t);
     }
   }
-  if (r.rejected && !r.done && !r.out) r.out = 'Admin reject';
+  if (r.rejected && !r.done && !r.out && !r.closed) r.out = 'Admin reject';
   if (ask) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' });
   if (r.unknownFiles.length) r.markers.push({ k: 'unk', s: '? fail: ' + r.unknownFiles.slice(0, 2).join(', ') });
   if (!card.start) r.markers.push({ k: 'unk', s: 'Tiada Started date' });
@@ -396,22 +398,23 @@ function render(data) {
   // a card without a payslip file and no later evidence is only a lead (tele still chasing the payslip): not a payslip received
   const all = data.cards.map(c => ({ ...c, r: classify(c) })).filter(c => c.r.hasPayslip || c.r.stage > 1);
   const todays = all.filter(c => c.start && dayKey(c.start) === tk);
-  const noStart = all.filter(c => !c.start && dayKey(c.created) === tk && !c.r.done && !c.r.out);
+  const noStart = all.filter(c => !c.start && dayKey(c.created) === tk && !c.r.done && !c.r.out && !c.r.closed);
   const shown = mode === 'today' ? todays : all.filter(c => now - (c.start || c.created) <= windowMs);
-  const active = shown.filter(c => !c.r.done && !c.r.out);
-  const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out);
+  const active = shown.filter(c => !c.r.done && !c.r.out && !c.r.closed);
+  const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out), closed = shown.filter(c => c.r.closed);
   const late = active.filter(c => now - c.r.since > limitMs);
 
   document.getElementById('stats').innerHTML = [
     tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started = hari ini & payslip dah upload' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
     tile('Dalam proses', active.length, '', 'Stage 1–6, termasuk Fund Settle'),
-    tile('Selesai / submitted', done.length, '', 'Preparing submit · Submitted · Completed doc · Dah close cust (pending doc / keputusan)'),
+    tile('Dah Close Cust', closed.length, '', 'Pending cust prepare doc · Pending keputusan cust'),
+    tile('Submitted', done.length, '', 'Preparing submit · Submitted · Completed doc'),
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
 
   const teles = {};
-  shown.forEach(c => { const t = teles[c.tele] ||= { n: 0, d: 0, l: 0 }; t.n++; if (c.r.done) t.d++; if (!c.r.done && !c.r.out && now - c.r.since > limitMs) t.l++; });
+  shown.forEach(c => { const t = teles[c.tele] ||= { n: 0, d: 0, l: 0 }; t.n++; if (c.r.done) t.d++; if (!c.r.done && !c.r.out && !c.r.closed && now - c.r.since > limitMs) t.l++; });
   csv(cfg.boards).forEach(b => { teles[b] ||= { n: 0, d: 0, l: 0 }; });
   document.getElementById('teleRow').innerHTML = Object.entries(teles).map(([k, v]) =>
     `<span class="tele">${esc(k)} <b>${v.n}</b>${v.l ? ` <span style="color:var(--critical)">⚠ ${v.l} lewat</span>` : ''}${v.d ? `<span class="done">✓ ${v.d}</span>` : ''}</span>`).join('');
