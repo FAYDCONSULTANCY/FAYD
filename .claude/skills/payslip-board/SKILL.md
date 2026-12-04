@@ -40,6 +40,7 @@ Admin question (contains ? / confirm / sila / tolong / perlu …) with no tele r
 - **Dalam proses**: stage 1–6. Label `Fund Settle` stays in process (unless the card is in a Submitted list).
 - **Dah Close Cust**: labels `Pending cust prepare doc`, `Pending keputusan cust` (close cust done, waiting on customer). Not in columns.
 - **Submitted**: lists/labels Preparing submit, Submitted, COMPLETED DOC.
+- **Submit <bulan>** (monthly tile): admin comment matching `done submit` dated in the current MYT month; loan amount parsed from `LOAN AMT 123,000` / `LOAN AMOUNT - RM123000` in that comment; total shown in RM; resets on the 1st.
 - **Keluar / Hold**: outcome lists, labels Tak Berminat / Tiada Kelayakan / Reject / KIV / On Hold, or admin comment "proceed reject / tak layak / tiada kelayakan".
 - Priority when several apply: Submitted list > Keluar (list/label) > Submitted label > Dah Close Cust label.
 - "Hari ini" = Started today; late after 2 h in a stage. "Semua open" = Started within 30 days; late after 2 days. All numbers in Tetapan.

@@ -314,7 +314,7 @@ function classifyAttachment(a, cardName) {
 }
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
-  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false, hasDocs: false };
+  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false, hasDocs: false, submittedAt: null, loanAmt: null };
   const outLabel = card.labels.find(l => /berminat|kelayakan|tak layak|reject|kiv|on hold/i.test(l));
   const doneLabel = card.labels.find(l => /submitted/i.test(l));
   const closedLabel = card.labels.find(l => /prepare doc|keputusan cust/i.test(l)); // close cust already done, waiting on the customer
@@ -351,6 +351,12 @@ function classify(card) {
         else raise(2, e.t);
       } else raise(4, e.t);
     } else if (e.role === 'admin') {
+      if (/done submit/.test(tx)) { // admin's submission note: "DONE SUBMIT LOAN AMT 123,000, BULANAN …"
+        r.submittedAt = e.t; r.done = r.done || !r.out;
+        const m = tx.match(/loan\s*(?:amt|amount)\s*[-:]?\s*(?:rm)?\s*([\d,]+(?:\.\d+)?)/);
+        if (m) r.loanAmt = parseFloat(m[1].replace(/,/g, ''));
+        ask = null; continue;
+      }
       const waiting = /pending|nanti|tunggu|belum/.test(tx);
       if (/print ctos|proceed ctos|boleh ctos|ctos boleh/.test(tx) && !waiting) raise(2, e.t);
       else if (/ctos|ccris/.test(tx) && waiting) raise(3, e.t);
@@ -396,12 +402,18 @@ function render(data) {
   const active = shown.filter(c => !c.r.done && !c.r.out && !c.r.closed);
   const done = shown.filter(c => c.r.done), out = shown.filter(c => c.r.out), closed = shown.filter(c => c.r.closed);
   const late = active.filter(c => now - c.r.since > limitMs);
+  // this month's submissions: admin's "DONE SUBMIT LOAN AMT …" comment dated this month (MYT), any list, any mode
+  const mk = dayKey(now).slice(0, 7);
+  const subs = all.filter(c => c.r.submittedAt && dayKey(c.r.submittedAt).slice(0, 7) === mk);
+  const subTotal = subs.reduce((a, c) => a + (c.r.loanAmt || 0), 0), subNoAmt = subs.filter(c => !c.r.loanAmt).length;
+  const monthName = new Intl.DateTimeFormat('ms-MY', { timeZone: TZ, month: 'short' }).format(now);
 
   document.getElementById('stats').innerHTML = [
     tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started = hari ini & payslip dah upload' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
     tile('Dalam proses', active.length, '', 'Stage 1–6, termasuk Fund Settle'),
     tile('Dah Close Cust', closed.length, '', 'Pending cust prepare doc · Pending keputusan cust'),
     tile('Submitted', done.length, '', 'Preparing submit · Submitted · Completed doc'),
+    tile('Submit ' + monthName, subs.length, '', `<b>RM ${fmtRM(subTotal)}</b> loan amt${subNoAmt ? ` · ${subNoAmt} tanpa amaun` : ''} · ikut comment admin "DONE SUBMIT"`),
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
@@ -425,6 +437,7 @@ function render(data) {
   document.getElementById('srcTxt').textContent = demo ? 'DEMO DATA — bukan data sebenar' : `Trello: ${data.boards.join(', ')}`;
   setRefresh(`dikemas kini ${fmtTime(now)}`, false);
 }
+const fmtRM = n => Math.round(n).toLocaleString('en-MY');
 function tile(k, v, cls = '', note = '') { return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div>${note ? `<div class="n">${note}</div>` : ''}</div>`; }
 function cardHtml(c, now, limitMs) {
   const age = now - c.r.since;
@@ -458,6 +471,7 @@ function demoData() {
     mk('TAN MEI LING', 'Syazwani', { labels: ['BIMB'], att: [att('PAYSLIP - MEI LING', 9 * h), att('CTOS - TAN MEI LING', 8 * h), att('CALCU BIMB - MEI LING', 6 * h)], cmt: [adm('done checked, proceed close cust', 5 * h)], list: 'Preparing submit', start: 9 * h }),
     mk('WONG KAH HOE', 'Yaziq', { labels: [], att: [att('PAYSLIP - KAH HOE', 4 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS\n❌ TIDAK LAYAK - DSR melebihi had', 3.5 * h)], list: 'Tiada Kelayakan', start: 4 * h }),
     mk('NOR AZIZAH BINTI HASSAN', 'Ardila', { labels: ['WF'], att: [att('PAYSLIP - AZIZAH', 2.5 * h)], cmt: [adm('@ardila done check payslip, can proceed print CTOS, tq', 2.3 * h)], start: 2.5 * h }),
+    mk('FAIZAL BIN HAMID', 'Ardila', { labels: ['BIMB'], att: [att('PAYSLIP - FAIZAL', 72 * h), att('CTOS - FAIZAL', 60 * h), att('CALC BIMB - FAIZAL.xlsx', 50 * h)], cmt: [adm('done checked, proceed close cust', 48 * h), adm('@ardila9 DONE SUBMIT LOAN AMT 30,000, BULANAN 350.00, TENURE 9 TAHUN', 20 * h)], list: 'Submitted', start: 72 * h }),
     mk('KUMAR A/L SUBRAMANIAM', 'Ezza', { labels: ['PBB'], att: [att('PAYSLIP - KUMAR', 1.5 * h), att('IMG_2291.jpg', 1.2 * h, 'Tele', 'image/jpeg')], start: null }),
   ].map((c, i) => ({ ...c, id: 'demo' + i })) };
 }
