@@ -16,7 +16,7 @@ Live board untuk TV pejabat: status setiap payslip yang diterima hari ini, dibac
 | 6 Pending Close Cust | Admin comment `done checked, proceed close cust` |
 | Dah Close Cust | Label Pending cust prepare doc / Pending keputusan cust (close cust dah selesai, tunggu pelanggan) |
 | Submitted | List/label Preparing submit / Submitted / Completed doc. Fund Settle kekal dalam proses |
-| Submit bulan ini | Dari Bee Solution (PIN dalam Tetapan): kes dengan submission_date bulan semasa, jumlah Submission & Collection. Jika Bee tak disambung: comment admin `DONE SUBMIT LOAN AMT 123,000 …` bulan semasa |
+| Submit bulan ini / Collection bulan ini | Dari Bee Solution (PIN dalam Tetapan): bilangan kes dengan submission_date bulan semasa, dan jumlah Collection (RM). Jika Bee tak disambung: comment admin `DONE SUBMIT …` bulan semasa |
 | Keluar / Hold | List/label Tiada Kelayakan / Tidak Berminat / KIV / Follow up, atau admin comment `proceed reject` / `tiada kelayakan` |
 
 Preview tanpa Trello: buka `index.html?demo=1`.
