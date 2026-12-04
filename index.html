@@ -71,6 +71,8 @@
   .tile .v { font-size: clamp(26px, 2.6vw, 36px); font-weight: 800; line-height: 1.1; color: var(--brand); font-variant-numeric: tabular-nums; order: 0; }
   .tile .n { color: var(--ink-2); font-size: 11px; line-height: 1.25; order: 2; width: 100%; }
   .tile.crit { border-left-color: var(--critical); } .tile.crit .v { color: var(--critical); }
+  .tile.good { border-left-color: var(--good); background: #eefaf0; } .tile.good .v { color: #0a7a1c; }
+  :root[data-theme="dark"] .tile.good { background: var(--surface); } :root[data-theme="dark"] .tile.good .v { color: var(--good); }
 
   .tele-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 20px 0; }
   .tele { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; font-size: 14px; color: var(--brand); display: inline-flex; gap: 8px; align-items: center; }
@@ -437,8 +439,9 @@ function render(data) {
     tile('Dah Close Cust', closed.length, '', 'Pending cust prepare doc · Pending keputusan cust'),
     tile('Submitted', done.length, '', 'Preparing submit · Submitted · Completed doc'),
     beeMonth
-      ? tile('Submit ' + monthName, beeMonth.length, '', `Submission <b>RM ${fmtRM(sum(beeMonth, 'submission_amount'))}</b> · Collection <b>RM ${fmtRM(sum(beeMonth, 'collection_amount'))}</b> · Bee Solution`)
-      : tile('Submit ' + monthName, subs.length, '', `<b>RM ${fmtRM(subTotal)}</b> loan amt${subNoAmt ? ` · ${subNoAmt} tanpa amaun` : ''} · ikut comment "DONE SUBMIT"${data.bee?.err ? ` (Bee: ${esc(data.bee.err)})` : ''}`),
+      ? tile('Submit ' + monthName, beeMonth.length, '', 'Kes submit bulan ini · Bee Solution')
+      : tile('Submit ' + monthName, subs.length, '', `ikut comment "DONE SUBMIT"${data.bee?.err ? ` (Bee: ${esc(data.bee.err)})` : ''}`),
+    beeMonth ? tile('Collection ' + monthName, 'RM ' + fmtRM(sum(beeMonth, 'collection_amount')), 'good', 'Jumlah collection kes submit bulan ini · Bee Solution') : '',
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
