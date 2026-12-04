@@ -174,6 +174,10 @@
     <div class="row">
       <div><label>TV: column auto-scroll setiap berapa saat (0 = tutup)</label><input id="cfgScroll" type="number" min="0" step="1"></div>
     </div>
+    <div class="row">
+      <div><label>Bee Solution API (untuk tile Submit bulan ini)</label><input id="cfgBeeUrl" spellcheck="false"></div>
+      <div><label>Bee PIN <span id="beeState" style="font-weight:600"></span></label><input id="cfgBeePin" type="password" autocomplete="off" placeholder="masukkan sekali untuk login"></div>
+    </div>
     <div class="actions">
       <button class="btn" id="saveBtn">Simpan &amp; muat semula</button>
       <button class="ghost" id="demoBtn">Lihat contoh (demo)</button>
@@ -194,6 +198,7 @@ const DEFAULTS = {
   admins: 'Daphne, Xin Hui, xinhui',
   bot: 'stephy lee',
   limitH: 2, refreshS: 60, openDays: 30, openLimitD: 2, scrollS: 6,
+  beeUrl: 'https://stephy.zo.space/api/bee', beeToken: '',
 };
 const STAGES = [
   { n: 1, name: 'Get Payslip',        owner: 'Tele · payslip dah ada',  css: 'var(--s1)' },
@@ -253,6 +258,20 @@ async function fetchComments(boardId, needSince) {
   }
   return [...c.byId.values()];
 }
+// ---------- Bee Solution (processing cases) ----------
+async function beeCall(action, extra = {}) {
+  const r = await fetch(cfg.beeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, token: cfg.beeToken || null, ...extra }) });
+  return r.json();
+}
+async function beeLogin(pin) {
+  try { const r = await beeCall('login', { pin }); if (r.ok && r.token) { cfg.beeToken = r.token; saveCfg(); return { ok: true }; } return { ok: false, error: r.error || 'PIN tak betul' }; }
+  catch (e) { return { ok: false, error: 'tak dapat sambung (CORS?) ' + e.message }; }
+}
+async function fetchBee() {
+  if (!cfg.beeUrl || !cfg.beeToken) return { cases: null, err: cfg.beeToken ? '' : 'belum login' };
+  try { const r = await beeCall('data'); if (r.ok) return { cases: r.cases || [], err: '' }; if (/token|login|pin/i.test(r.error || '')) { cfg.beeToken = ''; saveCfg(); } return { cases: null, err: r.error || 'ralat' }; }
+  catch (e) { return { cases: null, err: 'tak dapat sambung' }; }
+}
 async function fetchAll() {
   const want = csv(cfg.boards).map(lc);
   const mine = await trello('/members/me/boards', { fields: 'name,shortLink', filter: 'open' });
@@ -280,7 +299,8 @@ async function fetchAll() {
       comments: byCard[c.id] || [],
     }));
   }));
-  return { cards, missing, boards: boards.map(b => b.name) };
+  const bee = await fetchBee();
+  return { cards, missing, boards: boards.map(b => b.name), bee };
 }
 
 // ---------- stage engine ----------
@@ -407,13 +427,18 @@ function render(data) {
   const subs = all.filter(c => c.r.submittedAt && dayKey(c.r.submittedAt).slice(0, 7) === mk);
   const subTotal = subs.reduce((a, c) => a + (c.r.loanAmt || 0), 0), subNoAmt = subs.filter(c => !c.r.loanAmt).length;
   const monthName = new Intl.DateTimeFormat('ms-MY', { timeZone: TZ, month: 'short' }).format(now);
+  const beeCases = data.bee?.cases;
+  const beeMonth = beeCases ? beeCases.filter(c => String(c.submission_date || '').startsWith(mk)) : null;
+  const sum = (arr, k) => arr.reduce((a, c) => a + (+c[k] || 0), 0);
 
   document.getElementById('stats').innerHTML = [
     tile(mode === 'today' ? 'Payslip hari ini' : `Open ${cfg.openDays} hari`, shown.length, '', mode === 'today' ? 'Started = hari ini & payslip dah upload' : `Started ${cfg.openDays} hari ke belakang (termasuk selesai & keluar)`),
     tile('Dalam proses', active.length, '', 'Stage 1–6, termasuk Fund Settle'),
     tile('Dah Close Cust', closed.length, '', 'Pending cust prepare doc · Pending keputusan cust'),
     tile('Submitted', done.length, '', 'Preparing submit · Submitted · Completed doc'),
-    tile('Submit ' + monthName, subs.length, '', `<b>RM ${fmtRM(subTotal)}</b> loan amt${subNoAmt ? ` · ${subNoAmt} tanpa amaun` : ''} · ikut comment admin "DONE SUBMIT"`),
+    beeMonth
+      ? tile('Submit ' + monthName, beeMonth.length, '', `Submission <b>RM ${fmtRM(sum(beeMonth, 'submission_amount'))}</b> · Collection <b>RM ${fmtRM(sum(beeMonth, 'collection_amount'))}</b> · Bee Solution`)
+      : tile('Submit ' + monthName, subs.length, '', `<b>RM ${fmtRM(subTotal)}</b> loan amt${subNoAmt ? ` · ${subNoAmt} tanpa amaun` : ''} · ikut comment "DONE SUBMIT"${data.bee?.err ? ` (Bee: ${esc(data.bee.err)})` : ''}`),
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
@@ -460,7 +485,14 @@ function demoData() {
   const adm = (text, ms) => ({ text, date: t(ms), who: 'DAPHNE', user: 'daphne1702' });
   const tel = (text, ms, who) => ({ text, date: t(ms), who, user: who.toLowerCase() });
   const att = (name, ms, who = 'Tele', mime = '') => ({ name, date: t(ms), who, user: who.toLowerCase(), mime });
-  return { boards: csv(DEFAULTS.boards), missing: [], cards: [
+  const ym = todayKey().slice(0, 7);
+  return { boards: csv(DEFAULTS.boards), missing: [], bee: { cases: [
+    { telesales: 'Ardila', account_name: 'MOHD AZRAL', submission_date: ym + '-02', stage: 'Submitted', submission_amount: 30000, target_amount: 0, collection_amount: 3000, present: true },
+    { telesales: 'Ezza', account_name: 'AATTIRAH', submission_date: ym + '-03', stage: 'Submitted', submission_amount: 123000, target_amount: 0, collection_amount: 8000, present: true },
+    { telesales: 'Ezza', account_name: 'VUBANESWARY', submission_date: ym + '-01', stage: 'Submitted', submission_amount: 45000, target_amount: 18000, collection_amount: 0, present: true },
+    { telesales: 'Syazwani', account_name: 'SYAFIQ', submission_date: ym + '-03', stage: 'Submitted', submission_amount: 311000, target_amount: 0, collection_amount: 8800, present: true },
+    { telesales: 'Ezza', account_name: 'OLD CASE', submission_date: '2026-09-21', stage: 'Pending Adv cust', submission_amount: 26000, target_amount: 0, collection_amount: 4000, present: true },
+  ], err: '' }, cards: [
     mk('AHMAD FARIS BIN OSMAN', 'Ain', { labels: ['BIMB'], att: [att('PAYSLIP BLN 11 - FARIS', 20 * m)], start: 25 * m }),
     mk('SITI AISYAH BINTI RAMLI', 'Syazwani', { labels: ['PBB'], att: [att('PAYSLIP BLN 11 - AISYAH', 3 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS · SITI AISYAH\n✅ BOLEH PROCEED PRINT CTOS', 2.6 * h)] }),
     mk('MOHD HAFIZ BIN AZMI', 'Yaziq', { labels: ['WF'], att: [att('PAYSLIP BLN 11 - HAFIZ', 5 * h), att('BORANG CONSENT - SIGN HAFIZ', 50 * m)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS\n✅ BOLEH PROCEED PRINT CTOS', 4 * h)] }),
@@ -493,16 +525,21 @@ function openSettings(err = '') {
   ['Key', 'Token', 'Boards', 'Admins', 'Bot'].forEach(k => document.getElementById('cfg' + k).value = cfg[k.toLowerCase()] ?? '');
   document.getElementById('cfgLimit').value = cfg.limitH; document.getElementById('cfgRefresh').value = cfg.refreshS;
   document.getElementById('cfgOpenDays').value = cfg.openDays; document.getElementById('cfgOpenLimit').value = cfg.openLimitD; document.getElementById('cfgScroll').value = cfg.scrollS;
+  document.getElementById('cfgBeeUrl').value = cfg.beeUrl || ''; document.getElementById('cfgBeePin').value = '';
+  document.getElementById('beeState').textContent = cfg.beeToken ? '· dah login ✓' : '· belum login';
   document.getElementById('cfgErr').textContent = err;
   document.getElementById('modal').classList.remove('hidden');
 }
 document.getElementById('setBtn').onclick = () => openSettings();
 document.getElementById('closeBtn').onclick = () => document.getElementById('modal').classList.add('hidden');
-document.getElementById('saveBtn').onclick = () => {
+document.getElementById('saveBtn').onclick = async () => {
+  const pin = document.getElementById('cfgBeePin').value.trim();
   cfg = { ...cfg, key: document.getElementById('cfgKey').value.trim(), token: document.getElementById('cfgToken').value.trim(),
     boards: document.getElementById('cfgBoards').value, admins: document.getElementById('cfgAdmins').value, bot: document.getElementById('cfgBot').value,
     limitH: +document.getElementById('cfgLimit').value || 2, refreshS: +document.getElementById('cfgRefresh').value || 60,
-    openDays: +document.getElementById('cfgOpenDays').value || 30, openLimitD: +document.getElementById('cfgOpenLimit').value || 2, scrollS: Math.max(0, +document.getElementById('cfgScroll').value || 0) };
+    openDays: +document.getElementById('cfgOpenDays').value || 30, openLimitD: +document.getElementById('cfgOpenLimit').value || 2, scrollS: Math.max(0, +document.getElementById('cfgScroll').value || 0),
+    beeUrl: document.getElementById('cfgBeeUrl').value.trim() };
+  if (pin && cfg.beeUrl) { const r = await beeLogin(pin); if (!r.ok) { document.getElementById('cfgErr').textContent = 'Bee: ' + r.error; return; } }
   saveCfg(); demo = false; history.replaceState(null, '', location.pathname);
   for (const k in commentCache) delete commentCache[k];
   document.getElementById('modal').classList.add('hidden'); refresh(); schedule();

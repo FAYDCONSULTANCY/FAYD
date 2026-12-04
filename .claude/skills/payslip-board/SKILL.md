@@ -40,7 +40,7 @@ Admin question (contains ? / confirm / sila / tolong / perlu …) with no tele r
 - **Dalam proses**: stage 1–6. Label `Fund Settle` stays in process (unless the card is in a Submitted list).
 - **Dah Close Cust**: labels `Pending cust prepare doc`, `Pending keputusan cust` (close cust done, waiting on customer). Not in columns.
 - **Submitted**: lists/labels Preparing submit, Submitted, COMPLETED DOC.
-- **Submit <bulan>** (monthly tile): admin comment matching `done submit` dated in the current MYT month; loan amount parsed from `LOAN AMT 123,000` / `LOAN AMOUNT - RM123000` in that comment; total shown in RM; resets on the 1st.
+- **Submit <bulan>** (monthly tile): preferred source is the owner's Bee Solution page (https://stephy.zo.space/bee, built by her Zo agent): POST `{action:'login', pin}` then `{action:'data', token}` to `/api/bee`; cases carry telesales, account_name, submission_date (YYYY-MM-DD), stage, submission_amount, target_amount, collection_amount, present. The tile counts cases whose submission_date is in the current MYT month and sums submission + collection. Needs CORS from the dashboard origin on that API; until Zo allows it, the tile falls back to Trello: admin comment matching `done submit` dated this month, loan amount parsed from `LOAN AMT 123,000`.
 - **Keluar / Hold**: outcome lists, labels Tak Berminat / Tiada Kelayakan / Reject / KIV / On Hold, or admin comment "proceed reject / tak layak / tiada kelayakan".
 - Priority when several apply: Submitted list > Keluar (list/label) > Submitted label > Dah Close Cust label.
 - "Hari ini" = Started today; late after 2 h in a stage. "Semua open" = Started within 30 days; late after 2 days. All numbers in Tetapan.
