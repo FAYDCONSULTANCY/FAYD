@@ -441,7 +441,7 @@ function render(data) {
     beeMonth
       ? tile('Submit ' + monthName, beeMonth.length, '', 'Kes submit bulan ini · Bee Solution')
       : tile('Submit ' + monthName, subs.length, '', `ikut comment "DONE SUBMIT"${data.bee?.err ? ` (Bee: ${esc(data.bee.err)})` : ''}`),
-    beeMonth ? tile('Collection ' + monthName, 'RM ' + fmtRM(sum(beeMonth, 'collection_amount')), 'good', 'Jumlah collection kes submit bulan ini · Bee Solution') : '',
+    beeMonth ? tile('Collection ' + monthName, 'RM ' + fmtRM(sum(beeMonth, 'collection_amount')), 'good', collectionByTele(beeMonth) || 'Belum ada collection bulan ini · Bee Solution') : '',
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
@@ -466,6 +466,11 @@ function render(data) {
   setRefresh(`dikemas kini ${fmtTime(now)}`, false);
 }
 const fmtRM = n => Math.round(n).toLocaleString('en-MY');
+function collectionByTele(cases) { // "Syazwani RM 8,800 · Ezza RM 8,000", highest first, zeros left out
+  const by = {};
+  cases.forEach(c => { const amt = +c.collection_amount || 0; if (amt > 0) by[c.telesales || '?'] = (by[c.telesales || '?'] || 0) + amt; });
+  return Object.entries(by).sort((a, b) => b[1] - a[1]).map(([t, a]) => `${esc(t)} <b>RM ${fmtRM(a)}</b>`).join(' · ');
+}
 function tile(k, v, cls = '', note = '') { return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div>${note ? `<div class="n">${note}</div>` : ''}</div>`; }
 function cardHtml(c, now, limitMs) {
   const age = now - c.r.since;
