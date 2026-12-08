@@ -121,6 +121,8 @@
   .panel .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
   .btn { background: var(--brand-2); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; font-weight: 600; }
   .panel .err { color: var(--critical); font-size: 14px; margin-top: 10px; }
+  .tile.clickable { cursor: pointer; }
+  .lst { width: 100%; border-collapse: collapse; font-size: 14px; } .lst th, .lst td { padding: 5px 8px; border-bottom: 1px solid var(--hair); text-align: left; } .lst th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
 
   @media (max-width: 1100px) { main { grid-template-columns: repeat(3, minmax(0,1fr)); } }
   @media (max-width: 640px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { flex-wrap: wrap; } .refresh { min-width: 0; } }
@@ -151,6 +153,7 @@
   <span>· Kemas kini automatik setiap <span id="refreshTxt2"></span> saat</span>
 </footer>
 
+<div class="modal hidden" id="beeModal"><div class="panel" id="beeList"></div></div>
 <div class="modal hidden" id="modal">
   <div class="panel">
     <h2>Tetapan</h2>
@@ -442,10 +445,22 @@ function render(data) {
     beeMonth
       ? tile('Submit ' + monthName, beeMonth.length, '', 'Kes submit bulan ini · Bee Solution')
       : tile('Submit ' + monthName, subs.length, '', `ikut comment "DONE SUBMIT"${data.bee?.err ? ` (Bee: ${esc(data.bee.err)})` : ''}`),
-    beeMonth ? tile('Collection ' + monthName, 'RM ' + fmtRM(sum(beeMonth, 'collection_amount')), 'good', collectionByTele(beeMonth) || 'Belum ada collection bulan ini · Bee Solution') : '',
+    beeMonth ? tile('Collection ' + monthName, 'RM ' + fmtRM(sum(beeMonth, 'collection_amount')), 'good clickable', collectionByTele(beeMonth) || 'Belum ada collection bulan ini · Bee Solution', 'beeTile') : '',
     tile('Keluar / hold', out.length, '', 'Tak layak · Tak berminat · Reject · KIV · Follow up'),
     tile('Lewat > ' + limitTxt, late.length, late.length ? 'crit' : '', 'Tak bergerak dalam stage melebihi had'),
   ].join('');
+
+  // click the Collection tile: list what the board received from Bee for this month (incl. dropped reject/cancel ones)
+  const beeAll = beeCases ? beeCases.filter(c => String(c.submission_date || '').startsWith(mk)) : [];
+  const bt = document.getElementById('beeTile');
+  if (bt) bt.onclick = () => {
+    const rows = beeAll.sort((a, b) => String(a.telesales).localeCompare(String(b.telesales))).map(c => {
+      const out = BEE_OUT.test(String(c.stage || ''));
+      return `<tr${out ? ' style="opacity:.5;text-decoration:line-through"' : ''}><td>${esc(c.telesales || '')}</td><td>${esc(c.account_name || '')}</td><td>${esc(c.submission_date || '')}</td><td>${esc(c.stage || '')}${c.present === false ? ' <small>(tiada dlm list)</small>' : ''}</td><td style="text-align:right">RM ${fmtRM(+c.collection_amount || 0)}</td></tr>`;
+    }).join('');
+    document.getElementById('beeList').innerHTML = `<h2>Kes submit ${monthName} · Bee Solution (${beeAll.length})</h2><p>Yang dicoret = reject/cancel, tidak dikira.</p><table class="lst"><tr><th>Tele</th><th>Pelanggan</th><th>Submit</th><th>Stage</th><th style="text-align:right">Collection</th></tr>${rows || '<tr><td colspan="5">—</td></tr>'}</table><div class="actions"><button class="ghost" onclick="document.getElementById('beeModal').classList.add('hidden')">Tutup</button></div>`;
+    document.getElementById('beeModal').classList.remove('hidden');
+  };
 
   const teles = {};
   shown.forEach(c => { const t = teles[c.tele] ||= { n: 0, d: 0, l: 0 }; t.n++; if (c.r.done) t.d++; if (!c.r.done && !c.r.out && !c.r.closed && now - c.r.since > limitMs) t.l++; });
@@ -472,7 +487,7 @@ function collectionByTele(cases) { // "Syazwani RM 8,800 · Ezza RM 8,000", high
   cases.forEach(c => { const amt = +c.collection_amount || 0; if (amt > 0) by[c.telesales || '?'] = (by[c.telesales || '?'] || 0) + amt; });
   return Object.entries(by).sort((a, b) => b[1] - a[1]).map(([t, a]) => `${esc(t)} <b>RM ${fmtRM(a)}</b>`).join(' · ');
 }
-function tile(k, v, cls = '', note = '') { return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div>${note ? `<div class="n">${note}</div>` : ''}</div>`; }
+function tile(k, v, cls = '', note = '', id = '') { return `<div class="tile ${cls}"${id ? ` id="${id}" title="Klik untuk senarai kes"` : ''}><div class="k">${k}</div><div class="v">${v}</div>${note ? `<div class="n">${note}</div>` : ''}</div>`; }
 function cardHtml(c, now, limitMs) {
   const age = now - c.r.since;
   const cls = age > limitMs ? 'crit' : age > limitMs / 2 ? 'warn' : '';
