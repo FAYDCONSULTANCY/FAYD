@@ -431,7 +431,7 @@ function render(data) {
   const monthName = new Intl.DateTimeFormat('ms-MY', { timeZone: TZ, month: 'short' }).format(now);
   const beeCases = data.bee?.cases;
   const BEE_OUT = /reject|cancel|withdraw|declin|tolak|batal/i; // only rejected / cancelled cases are dropped ('In Conversation with banker' counts)
-  const beeMonth = beeCases ? beeCases.filter(c => c.present !== false && String(c.submission_date || '').startsWith(mk) && !BEE_OUT.test(String(c.stage || ''))) : null; // present = still in the Bee tables
+  const beeMonth = beeCases ? beeCases.filter(c => String(c.submission_date || '').startsWith(mk) && !BEE_OUT.test(String(c.stage || ''))) : null; // every case submitted this month counts, present or not; only reject/cancel are dropped
   const sum = (arr, k) => arr.reduce((a, c) => a + (+c[k] || 0), 0);
 
   document.getElementById('stats').innerHTML = [
