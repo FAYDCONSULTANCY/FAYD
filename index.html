@@ -210,7 +210,7 @@ const STAGES = [
   { n: 2, name: 'Preparing Consent',  owner: 'Tele',  css: 'var(--s2)' },
   { n: 3, name: 'Pending CTOS',       owner: 'CTOS',  css: 'var(--s3)' },
   { n: 4, name: 'Pending Kiraan',     owner: 'Tele',  css: 'var(--s4)' },
-  { n: 5, name: 'Pending Check',      owner: 'Admin', css: 'var(--s5)' },
+  { n: 5, name: 'Pending Check',      owner: 'Admin · kiraan / agreement / submission', css: 'var(--s5)' },
   { n: 6, name: 'Pending Close Cust', owner: 'Tele',  css: 'var(--s6)' },
 ];
 const DONE_LIST = /submit|completed|complete doc/i; // Fund Settle stays 'dalam proses'
@@ -339,7 +339,7 @@ function classifyAttachment(a, cardName) {
 }
 const isQuestion = t => /\?|confirm|sila|tolong|boleh (dapat|dptkan|bagi)|perlu|remind|mcm mana|macam mana|bagaimana/.test(t);
 function classify(card) {
-  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false, hasDocs: false, submittedAt: null, loanAmt: null };
+  const r = { stage: 1, since: card.created, markers: [], out: null, done: false, closed: null, unknownFiles: [], rejected: null, hasPayslip: false, hasDocs: false, submittedAt: null, loanAmt: null, adminTask: null };
   const outLabel = card.labels.find(l => /berminat|kelayakan|tak layak|reject|kiv|on hold/i.test(l));
   const doneLabel = card.labels.find(l => /submitted/i.test(l));
   const closedLabel = card.labels.find(l => /prepare doc|keputusan cust/i.test(l)); // close cust already done, waiting on the customer
@@ -382,6 +382,7 @@ function classify(card) {
         if (m) r.loanAmt = parseFloat(m[1].replace(/,/g, ''));
         ask = null; continue;
       }
+      if (/send agreement|prepare dokumen|prepare document|for submission/.test(tx)) { r.adminTask = { t: r.adminTask?.t || e.t, s: 'Agreement / submission' }; ask = null; continue; }
       const waiting = /pending|nanti|tunggu|belum/.test(tx);
       if (/print ctos|proceed ctos|boleh ctos|ctos boleh/.test(tx) && !waiting) raise(2, e.t);
       else if (/ctos|ccris/.test(tx) && waiting) raise(3, e.t);
@@ -391,12 +392,15 @@ function classify(card) {
       else if (isQuestion(tx)) ask = { t: e.t, who: e.who };
     } else { // tele
       ask = null;
-      if (/calc|kiraan|semak|lengkap/.test(tx)) raise(5, e.t);
+      if (/done close.*fee|close cust.*fee|done akad|email agreement|send agreement|minta.*agreement/.test(tx)) { r.adminTask = { t: e.t, s: 'Agreement / submission' }; }
+      else if (/calc|kiraan|semak|lengkap/.test(tx)) raise(5, e.t);
       else if (/ctos|ccris/.test(tx)) raise(3, e.t);
       else if (/check|update|siap|attach|upload/.test(tx)) raise(5, e.t);
     }
   }
   if (r.rejected && !r.done && !r.out && !r.closed) r.out = 'Admin reject';
+  if (!r.adminTask && card.labels.some(l => /pending agreement|done akad/i.test(l))) r.adminTask = { t: null, s: 'Agreement / submission' };
+  if (r.adminTask && !r.done && !r.out && !r.closed) { r.stage = 5; if (r.adminTask.t) r.since = r.adminTask.t; r.markers.unshift({ k: 'unk', s: r.adminTask.s }); } // post-close work for admin sits in column 5
   if (ask) r.markers.push({ k: 'ask', s: 'Admin tanya, tele belum reply' });
   if (r.unknownFiles.length) r.markers.push({ k: 'unk', s: '? fail: ' + r.unknownFiles.slice(0, 2).join(', ') });
   if (!card.start) r.markers.push({ k: 'unk', s: 'Tiada Started date' });

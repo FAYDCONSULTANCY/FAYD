@@ -33,6 +33,8 @@ A card appears only if it has a recognised **payslip** file, or any consent / CT
 | 5 Pending Check (Admin) | tele comment to admin with semak / check / calc / kiraan / lengkap / attach / upload |
 | 6 Pending Close Cust | admin "done checked, proceed close cust" / "cust layak" |
 
+Post-close admin work (owner's decision 2026-12-08, no 7th column): label `pending agreement` / `Done akad Pending agreement`, tele comment with done close + fee / done akad / email agreement / send agreement, or admin comment send agreement / prepare dokumen for submission → the card is forced into column 5 with the tag "Agreement / submission" until it is Submitted.
+
 Admin question (contains ? / confirm / sila / tolong / perlu …) with no tele reply after it → yellow marker "Admin tanya, tele belum reply".
 
 ## Buckets (top tiles)
