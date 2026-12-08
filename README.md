@@ -12,7 +12,7 @@ Live board untuk TV pejabat: status setiap payslip yang diterima hari ini, dibac
 | 2 Preparing Consent | Bot comment `KIRAAN PA · PRINT CTOS … BOLEH PROCEED` |
 | 3 Pending CTOS | Attachment consent / borang sign / CamScanner |
 | 4 Pending Kiraan (Tele) | Attachment `CTOS …` atau bot kiraan |
-| 5 Pending Check (Admin) | Tele comment `sila semak` / `dah update` / attachment `CALCU …` |
+| 5 Pending Check (Admin) | Tele comment kepada admin: `sila semak` / `calc attached, pls check` / `check kiraan`. Juga kerja admin selepas close: label `pending agreement` / `done akad`, comment `done close … fees`, `send agreement`, `prepare dokumen for submission` |
 | 6 Pending Close Cust | Admin comment `done checked, proceed close cust` |
 | Dah Close Cust | Label Pending cust prepare doc / Pending keputusan cust (close cust dah selesai, tunggu pelanggan) |
 | Submitted | List/label Preparing submit / Submitted / Completed doc. Fund Settle kekal dalam proses |
