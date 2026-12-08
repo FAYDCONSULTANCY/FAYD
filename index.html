@@ -430,7 +430,7 @@ function render(data) {
   const subTotal = subs.reduce((a, c) => a + (c.r.loanAmt || 0), 0), subNoAmt = subs.filter(c => !c.r.loanAmt).length;
   const monthName = new Intl.DateTimeFormat('ms-MY', { timeZone: TZ, month: 'short' }).format(now);
   const beeCases = data.bee?.cases;
-  const BEE_OUT = /reject|cancel|withdraw|declin|tolak|batal/i; // rejected / cancelled cases are dropped from count and collection
+  const BEE_OUT = /reject|cancel|withdraw|declin|tolak|batal|conversation|banker/i; // rejected / cancelled, and 'In Conversation with banker' (not yet submitted), are dropped
   const beeMonth = beeCases ? beeCases.filter(c => String(c.submission_date || '').startsWith(mk) && !BEE_OUT.test(String(c.stage || ''))) : null;
   const sum = (arr, k) => arr.reduce((a, c) => a + (+c[k] || 0), 0);
 
@@ -502,6 +502,7 @@ function demoData() {
     { telesales: 'Syazwani', account_name: 'SYAFIQ', submission_date: ym + '-03', stage: 'Submitted', submission_amount: 311000, target_amount: 0, collection_amount: 8800, present: true },
     { telesales: 'Ezza', account_name: 'OLD CASE', submission_date: '2026-09-21', stage: 'Pending Adv cust', submission_amount: 26000, target_amount: 0, collection_amount: 4000, present: true },
     { telesales: 'Ain', account_name: 'CANCELLED CASE', submission_date: ym + '-02', stage: 'Cancelled', submission_amount: 50000, target_amount: 0, collection_amount: 2100, present: true },
+    { telesales: 'Ezza', account_name: 'NOT YET SUBMITTED', submission_date: ym + '-08', stage: 'In Conversation with banker', submission_amount: 199000, target_amount: 0, collection_amount: 9800, present: true },
   ], err: '' }, cards: [
     mk('AHMAD FARIS BIN OSMAN', 'Ain', { labels: ['BIMB'], att: [att('PAYSLIP BLN 11 - FARIS', 20 * m)], start: 25 * m }),
     mk('SITI AISYAH BINTI RAMLI', 'Syazwani', { labels: ['PBB'], att: [att('PAYSLIP BLN 11 - AISYAH', 3 * h)], cmt: [bot('🤖 KIRAAN PA · PRINT CTOS · SITI AISYAH\n✅ BOLEH PROCEED PRINT CTOS', 2.6 * h)] }),
