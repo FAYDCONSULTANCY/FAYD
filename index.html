@@ -388,7 +388,7 @@ function classify(card) {
       else if (/ctos|ccris/.test(tx) && waiting) raise(3, e.t);
       else if (/ctos|ccris/.test(tx) && /dilampir|lampir|attach|keluar|\bout\b|siap|ambil tindakan/.test(tx)) raise(4, e.t);
       else if (/reject|tak layak|x layak|tiada kelayakan|no kelayakan|xde kelayakan|x de kelayakan|tidak layak/.test(tx)) { r.rejected = { t: e.t, who: e.who }; ask = null; }
-      else if (/proceed close|close cust|done check|dah check|done semak|dah semak|boleh proceed|ok proceed|cust layak|layak:/.test(tx)) { raise(6, e.t); ask = null; }
+      else if (/proceed close|close cust|closing|utk close|untuk close|boleh close|done check|dah check|done semak|dah semak|boleh proceed|ok proceed|cust layak|layak:/.test(tx)) { raise(6, e.t); ask = null; }
       else if (isQuestion(tx)) ask = { t: e.t, who: e.who };
     } else { // tele
       ask = null;
